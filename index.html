@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="የዕጣ ስርዓት" />
+  <link rel="manifest" href="manifest.json" />
+  <title>የዕጣ መግዣ ስርዓት - Amanuel</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
+      margin: 0;
+      padding: 0 0 90px 0;
+    }
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid #1e293b;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .app-header h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+    .header-btn {
+      background: #334155;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .container { max-width: 720px; margin: 0 auto; padding: 14px; }
+    .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .stat-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 10px; text-align: center; }
+    .stat-card .label { font-size: 11px; color: #94a3b8; }
+    .stat-card .value { font-size: 16px; font-weight: 800; color: #f8fafc; margin-top: 2px; }
+    .stat-card .value.green { color: #4ade80; }
+    .section { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 5px; font-weight: 600; }
+    input, select, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+    }
+    input:focus, select:focus { outline: 2px solid #3b82f6; border-color: transparent; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
+    .pay-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .tickets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
+    @media (min-width: 520px) { .tickets { grid-template-columns: repeat(8, 1fr); } }
+    .ticket {
+      padding: 12px 4px;
+      text-align: center;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 14px;
+      user-select: none;
+    }
+    .ticket:active { transform: scale(0.95); }
+    .ticket.pending { background: #78350f; border-color: #f59e0b; color: #fde68a; cursor: not-allowed; }
+    .ticket.taken { background: #7f1d1d; border-color: #ef4444; color: #fecaca; cursor: not-allowed; }
+    .ticket.selected { background: #2563eb; border-color: #93c5fd; color: #fff; }
+    .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: #cbd5e1; margin-top: 6px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+    .bottom-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(15, 23, 42, 0.97);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid #334155;
+      padding: 12px 16px;
+      z-index: 60;
+    }
+    .bottom-inner { max-width: 720px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
+    .btn-primary { background: #16a34a; border: none; font-weight: 800; font-size: 15px; cursor: pointer; color: #fff; }
+    .btn-secondary { background: #334155; border: none; font-weight: 700; cursor: pointer; color: #fff; }
+    .btn-danger { background: #b91c1c; border: none; font-weight: 700; cursor: pointer; color: #fff; }
+    .hidden { display: none !important; }
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px; z-index: 100;
+    }
+    .modal {
+      width: 100%; max-width: 500px; max-height: 90vh;
+      overflow-y: auto; background: #1e293b;
+      border: 1px solid #334155; border-radius: 16px; padding: 18px;
+    }
+    .modal h3 { margin-top: 0; }
+    .row-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .booking-item {
+      background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+      padding: 10px; margin-bottom: 8px; font-size: 12px; line-height: 1.5;
+    }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+    .badge.pending { background: #78350f; color: #fde68a; }
+    .badge.verified { background: #14532d; color: #86efac; }
+    .note { font-size: 11px; color: #94a3b8; margin-top: 6px; line-height: 1.4; }
+    .status-bar { font-size: 12px; color: #94a3b8; margin-bottom: 10px; }
+    .install-banner {
+      background: #172554; border: 1px solid #3b82f6; border-radius: 12px;
+      padding: 10px 12px; margin-bottom: 12px; display: flex;
+      justify-content: space-between; align-items: center; gap: 10px; font-size: 12px;
+    }
+    .install-banner button { width: auto; padding: 8px 12px; background: #2563eb; border: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>🎟️ የዕጣ ስርዓት</h1>
+    <button class="header-btn" onclick="openAdminModal()">🔒 Admin</button>
+  </header>
+
+  <main class="container">
+    <div id="syncStatus" class="status-bar">ከSupabase በመጫን ላይ...</div>
+
+    <div id="installBanner" class="install-banner hidden">
+      <span>ይህንን ገጽ እንደ አፕሊኬሽን ስልክህ ላይ መጫን ትችላለህ።</span>
+      <button onclick="installPWA()">አፕ ጫን</button>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-card">
+        <div class="label">የተመረጡ</div>
+        <div class="value" id="selectedCount">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">ጠቅላላ ክፍያ</div>
+        <div class="value green"><span id="totalPrice">0</span> ብር</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">ጠቅላላ ቲኬት</div>
+        <div class="value" id="totalTicketsLabel">100</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <label>የክፍያ ዘዴ ይምረጡ</label>
+      <select id="paymentMethod" onchange="updatePayInfo()">
+        <option value="CBE">CBE (Commercial Bank of Ethiopia)</option>
+        <option value="Telebirr">Telebirr</option>
+        <option value="Dashen">Dashen Bank</option>
+      </select>
+      <div id="payInfo" class="pay-card"></div>
+    </div>
+
+    <div class="section">
+      <label>የገዢ መረጃ</label>
+      <div class="stack">
+        <input id="buyerName" placeholder="ሙሉ ስም" />
+        <div class="grid-2">
+          <input id="buyerPhone" type="tel" placeholder="ስልክ (09...)" />
+          <input id="txRef" placeholder="Transaction / Receipt ID" />
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
+        <label style="margin:0;">የቲኬት ቁጥሮች ይምረጡ</label>
+        <div class="legend">
+          <span><i class="dot" style="background:#0f172a; border:1px solid #475569;"></i>ነፃ</span>
+          <span><i class="dot" style="background:#2563eb;"></i>የተመረጠ</span>
+          <span><i class="dot" style="background:#78350f; border:1px solid #f59e0b;"></i>በማረጋገጥ ላይ</span>
+          <span><i class="dot" style="background:#7f1d1d;"></i>ተረጋግጧል</span>
+        </div>
+      </div>
+      <div id="ticketsGrid" class="tickets"></div>
+    </div>
+  </main>
+
+  <div class="bottom-bar">
+    <div class="bottom-inner">
+      <button class="btn-primary" onclick="confirmBooking()">ክፍያ አረጋግጥ እና ቁጥር ያዝ</button>
+    </div>
+  </div>
+
+  <!-- Admin Login Modal -->
+  <div id="adminLoginModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>🔐 Admin መግቢያ (Email & Password)</h3>
+      <div class="stack">
+        <div>
+          <label>Admin Email</label>
+          <input id="loginEmail" type="email" placeholder="name@gmail.com" />
+        </div>
+        <div>
+          <label>Admin Password</label>
+          <input id="loginPassword" type="password" placeholder="Password ያስገቡ" />
+        </div>
+        <div class="note">መጀመሪያ መግቢያ: Email <strong>amanuel@example.com</strong> | Password <strong>3120</strong> (ከገቡ በኋላ ይቀይሩ።)</div>
+        <div class="row-actions">
+          <button class="btn-primary" onclick="verifyAdminLogin()">ግባ</button>
+          <button class="btn-secondary" onclick="closeModals()">ዝጋ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Panel Modal -->
+  <div id="adminPanelModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>⚙️ Admin Panel</h3>
+
+      <div class="grid-2">
+        <div>
+          <label>የቲኬት ብዛት</label>
+          <input id="ticketCount" type="number" value="100" min="1" />
+        </div>
+        <div>
+          <label>የአንድ ቲኬት ዋጋ (ብር)</label>
+          <input id="ticketPrice" type="number" value="200" min="1" />
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="btn-primary" onclick="applySettings()">ቅንብር አዘምን</button>
+      </div>
+
+      <div class="pay-card" style="margin-top:14px;">
+        <label>🔑 Admin Email እና Password ቀይር</label>
+        <div class="stack">
+          <input id="newAdminEmail" type="email" placeholder="አዲስ Admin Email" />
+          <input id="newAdminPass" type="password" placeholder="አዲስ Password (ቢያንስ 4 ቁምፊ)" />
+          <input id="confirmAdminPass" type="password" placeholder="Password እንደገና ያረጋግጡ" />
+          <button class="btn-secondary" onclick="changeAdminCredentials()">መረጃ ቀይር</button>
+        </div>
+      </div>
+
+      <h4 style="margin:14px 0 8px;">💰 ክፍያ ቼክ / ማረጋገጫ (<span id="pendingCount">0</span> በመጠባበቅ ላይ)</h4>
+      <div id="adminBookingsList"></div>
+
+      <div class="row-actions">
+        <button class="btn-secondary" onclick="lockAdmin()">ውጣና ቆልፍ</button>
+        <button class="btn-danger" onclick="clearBookings()">ሁሉንም አጽዳ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://ccgczzymvbyuypzqrwix.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_g2IhJKw6mFeRdeQ5FaFnNw_ugC_QeVd";
+    const ROW_ID = "main";
+
+    const PAY_DETAILS = {
+      CBE: "CBE Account: <strong>1000178798883</strong><br/>ስም: Amanuel Getahun Gebretsadik",
+      Telebirr: "Telebirr / ስልክ: <strong>0964483697</strong><br/>ስም: Amanuel Getahun Gebretsadik",
+      Dashen: "Dashen Bank Account: <strong>5535915396011</strong><br/>ስም: Amanuel Getahun Gebretsadik"
+    };
+
+    const CREDS_KEY = "lottery_admin_creds_v1";
+    const DEFAULT_CREDS = { email: "amanuel@example.com", password: "3120" };
+
+    let state = { count: 100, price: 200, bookings: {} };
+    let selected = new Set();
+    let adminUnlocked = false;
+    let deferredPrompt = null;
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById("installBanner").classList.remove("hidden");
+    });
+
+    function installPWA() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.finally(() => {
+        deferredPrompt = null;
+        document.getElementById("installBanner").classList.add("hidden");
+      });
+    }
+
+    function setStatus(msg, isError = false) {
+      const el = document.getElementById("syncStatus");
+      el.textContent = msg;
+      el.style.color = isError ? "#fca5a5" : "#86efac";
+    }
+
+    async function sbFetch(path, options = {}) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        ...options,
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(txt || `HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    }
+
+    async function loadFromSupabase() {
+      try {
+        const rows = await sbFetch(`lottery_state?id=eq.${ROW_ID}&select=ticket_count,ticket_price,bookings`);
+        if (rows && rows.length) {
+          state = {
+            count: Number(rows[0].ticket_count) || 100,
+            price: Number(rows[0].ticket_price) || 200,
+            bookings: rows[0].bookings || {}
+          };
+          setStatus("ከSupabase ጋር ተገናኝቷል (Live)");
+        } else {
+          setStatus("በSupabase ውስጥ id='main' አልተገኘም", true);
+        }
+      } catch (err) {
+        setStatus("Supabase ማገናኘት አልተቻለም: " + err.message, true);
+      }
+      render();
+    }
+
+    async function saveToSupabase() {
+      const payload = {
+        ticket_count: state.count,
+        ticket_price: state.price,
+        bookings: state.bookings,
+        updated_at: new Date().toISOString()
+      };
+      await sbFetch(`lottery_state?id=eq.${ROW_ID}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify(payload)
+      });
+      setStatus("በSupabase ተቀምጧል (Live)");
+    }
+
+    function getAdminCreds() {
+      return JSON.parse(localStorage.getItem(CREDS_KEY) || "null") || DEFAULT_CREDS;
+    }
+
+    function updatePayInfo() {
+      const m = document.getElementById("paymentMethod").value;
+      document.getElementById("payInfo").innerHTML =
+        `${PAY_DETAILS[m]}<br/><span style="color:#94a3b8;">ዋጋ: ${state.price} ብር / ቲኬት | ጠቅላላ: ${state.count} ቲኬት</span>`;
+      updateSummary();
+    }
+
+    function updateSummary() {
+      const count = selected.size;
+      document.getElementById("selectedCount").textContent = count;
+      document.getElementById("totalPrice").textContent = count * state.price;
+      document.getElementById("totalTicketsLabel").textContent = state.count;
+    }
+
+    async function applySettings() {
+      if (!adminUnlocked) return;
+      state.count = Math.max(1, parseInt(document.getElementById("ticketCount").value || 100, 10));
+      state.price = Math.max(1, parseFloat(document.getElementById("ticketPrice").value || 200));
+      await saveToSupabase();
+      render();
+      alert("ቅንብሮች በSupabase ተዘምነዋል።");
+    }
+
+    function render() {
+      document.getElementById("ticketCount").value = state.count;
+      document.getElementById("ticketPrice").value = state.price;
+      updatePayInfo();
+
+      const grid = document.getElementById("ticketsGrid");
+      grid.innerHTML = "";
+      for (let i = 1; i <= state.count; i++) {
+        const key = String(i);
+        const div = document.createElement("div");
+        div.className = "ticket";
+        div.textContent = i;
+        const b = state.bookings[key];
+        if (b) {
+          if (b.status === "verified") {
+            div.classList.add("taken");
+            div.title = "ተረጋግጧል";
+          } else {
+            div.classList.add("pending");
+            div.title = "በማረጋገጥ ላይ";
+          }
+        } else {
+          if (selected.has(key)) div.classList.add("selected");
+          div.onclick = () => {
+            if (selected.has(key)) selected.delete(key);
+            else selected.add(key);
+            render();
+          };
+        }
+        grid.appendChild(div);
+      }
+      renderAdminBookings();
+    }
+
+    function renderAdminBookings() {
+      const list = document.getElementById("adminBookingsList");
+      const keys = Object.keys(state.bookings).sort((a, b) => Number(a) - Number(b));
+      let pending = 0;
+      if (!keys.length) {
+        list.innerHTML = '<div class="note">እስካሁን የተያዘ ቲኬት የለም።</div>';
+        document.getElementById("pendingCount").textContent = "0";
+        return;
+      }
+      list.innerHTML = keys.map(k => {
+        const b = state.bookings[k];
+        if (b.status !== "verified") pending++;
+        const badge = b.status === "verified"
+          ? '<span class="badge verified">ተረጋግጧል</span>'
+          : '<span class="badge pending">በመጠባበቅ ላይ</span>';
+        const actions = b.status === "verified"
+          ? `<button class="btn-danger" style="padding:6px;font-size:12px;" onclick="rejectBooking('${k}')">ሰርዝ</button>`
+          : `<button class="btn-primary" style="padding:6px;font-size:12px;" onclick="verifyBooking('${k}')">✅ ብር ገብቷል አረጋግጥ</button>
+             <button class="btn-danger" style="padding:6px;font-size:12px;" onclick="rejectBooking('${k}')">ውድቅ አድርግ</button>`;
+        return `<div class="booking-item">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>ቲኬት #${k} (${b.price} ብር)</strong> ${badge}
+          </div>
+          <div>${b.name} | ${b.phone}</div>
+          <div>${b.method} | TxID: <strong>${b.txRef}</strong></div>
+          <div class="row-actions" style="margin-top:6px;">${actions}</div>
+        </div>`;
+      }).join("");
+      document.getElementById("pendingCount").textContent = pending;
+    }
+
+    async function confirmBooking() {
+      const name = document.getElementById("buyerName").value.trim();
+      const phone = document.getElementById("buyerPhone").value.trim();
+      const txRef = document.getElementById("txRef").value.trim();
+      const method = document.getElementById("paymentMethod").value;
+
+      if (!selected.size) return alert("ቢያንስ አንድ የቲኬት ቁጥር ምረጥ።");
+      if (!name || !phone || !txRef) return alert("ስም፣ ስልክ እና Transaction ID አስገባ።");
+
+      await loadFromSupabase();
+      let added = 0;
+      selected.forEach(key => {
+        if (!state.bookings[key]) {
+          state.bookings[key] = {
+            name, phone, method, txRef,
+            price: state.price,
+            status: "pending",
+            time: new Date().toISOString()
+          };
+          added++;
+        }
+      });
+      if (!added) {
+        selected.clear();
+        render();
+        return alert("የመረጡት ቁጥር ቀድሞ ተይዟል።");
+      }
+
+      try {
+        await saveToSupabase();
+        selected.clear();
+        render();
+        alert("ጥያቄዎ በSupabase ተመዝግቧል! Admin ሲያረጋግጥ ቀይ ይሆናል።");
+      } catch (err) {
+        alert("ማስቀመጥ አልተቻለም: " + err.message);
+      }
+    }
+
+    async function verifyBooking(key) {
+      if (!adminUnlocked || !state.bookings[key]) return;
+      state.bookings[key].status = "verified";
+      await saveToSupabase();
+      render();
+    }
+
+    async function rejectBooking(key) {
+      if (!adminUnlocked || !state.bookings[key]) return;
+      if (!confirm(`ቲኬት #${key} እንዲሰረዝ እና ነፃ እንዲሆን ይፈልጋሉ?`)) return;
+      delete state.bookings[key];
+      await saveToSupabase();
+      render();
+    }
+
+    function openAdminModal() {
+      if (adminUnlocked) {
+        document.getElementById("adminPanelModal").classList.remove("hidden");
+      } else {
+        const creds = getAdminCreds();
+        document.getElementById("loginEmail").value = creds.email;
+        document.getElementById("loginPassword").value = "";
+        document.getElementById("adminLoginModal").classList.remove("hidden");
+        document.getElementById("loginPassword").focus();
+      }
+    }
+
+    function verifyAdminLogin() {
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+      const pass = document.getElementById("loginPassword").value;
+      const creds = getAdminCreds();
+      if (email === creds.email.toLowerCase() && pass === creds.password) {
+        adminUnlocked = true;
+        document.getElementById("adminLoginModal").classList.add("hidden");
+        document.getElementById("adminPanelModal").classList.remove("hidden");
+        document.getElementById("newAdminEmail").value = creds.email;
+      } else {
+        alert("የተሳሳተ Email ወይም Password ነው።");
+      }
+    }
+
+    function changeAdminCredentials() {
+      const newEmail = document.getElementById("newAdminEmail").value.trim();
+      const newPass = document.getElementById("newAdminPass").value;
+      const confirmPass = document.getElementById("confirmAdminPass").value;
+      if (!newEmail || !newEmail.includes("@")) return alert("ትክክለኛ Email ያስገቡ።");
+      if (newPass.length < 4) return alert("Password ቢያንስ 4 ቁምፊ መሆን አለበት።");
+      if (newPass !== confirmPass) return alert("ሁለቱ Passwordዎች አይመሳሰሉም።");
+      localStorage.setItem(CREDS_KEY, JSON.stringify({ email: newEmail, password: newPass }));
+      document.getElementById("newAdminPass").value = "";
+      document.getElementById("confirmAdminPass").value = "";
+      alert("Admin Email እና Password በተሳካ ሁኔታ ተቀይረዋል።");
+    }
+
+    function lockAdmin() {
+      adminUnlocked = false;
+      closeModals();
+    }
+
+    function closeModals() {
+      document.getElementById("adminLoginModal").classList.add("hidden");
+      document.getElementById("adminPanelModal").classList.add("hidden");
+    }
+
+    async function clearBookings() {
+      if (!confirm("ሁሉንም የተያዙ ቁጥሮች ማጽዳት ትፈልጋለህ?")) return;
+      state.bookings = {};
+      await saveToSupabase();
+      render();
+    }
+
+    loadFromSupabase();
+  </script>
+</body>
+</html>
