@@ -238,9 +238,9 @@
       <div id="customerAuthForm">
         <p style="font-size:12px; color:#94a3b8; margin-top:0;">ደንበኛ ከሆኑ በስልክ ቁጥርዎ እና በPassword ይግቡ ወይም ይመዝገቡ።</p>
         <div class="stack">
-          <div id="signupOnlyFields" class="hidden">
-            <label for="custFullName">ሙሉ ስም (ለአዲስ ምዝገባ ብቻ)</label>
-            <input id="custFullName" type="text" placeholder="ስም + አባት + አያት" />
+          <div>
+            <label for="custFullName">ሙሉ ስም</label>
+            <input id="custFullName" type="text" placeholder="ስም + አባት + አያት" autocomplete="name" />
           </div>
           <div>
             <label for="custPhone">ስልክ ቁጥር (09...)</label>
@@ -250,6 +250,10 @@
             <label for="custPassword">Password (ቢያንስ 6 ቁምፊ)</label>
             <input id="custPassword" type="password" placeholder="Password" autocomplete="current-password" />
           </div>
+          <div id="signupConfirmField" class="hidden">
+            <label for="custConfirmPassword">Password እንደገና ያረጋግጡ (Confirm Password)</label>
+            <input id="custConfirmPassword" type="password" placeholder="Password እንደገና ያስገቡ" autocomplete="new-password" />
+          </div>
         </div>
         <div class="row-actions">
           <button type="button" class="btn-primary" onclick="loginCustomer()">ግባ (Login)</button>
@@ -258,15 +262,11 @@
       </div>
 
       <div id="adminAuthForm" class="hidden">
-        <p style="font-size:12px; color:#fca5a5; margin-top:0;">⚠️ Admin ለመግባት Email፣ ትክክለኛ ስልክ ቁጥር እና Password ሶስቱንም ማስገባት ግዴታ ነው።</p>
+        <p style="font-size:12px; color:#fca5a5; margin-top:0;">⚠️ Admin ለመግባት Email እና Password ያስገቡ።</p>
         <div class="stack">
           <div>
             <label for="adminEmail">Admin Email</label>
             <input id="adminEmail" type="email" placeholder="admin@gmail.com" />
-          </div>
-          <div>
-            <label for="adminPhone">Admin ስልክ ቁጥር</label>
-            <input id="adminPhone" type="tel" placeholder="09..." />
           </div>
           <div>
             <label for="adminPassword">Admin Password</label>
@@ -383,7 +383,7 @@
       return digits;
     }
 
-    const phoneToEmail = (phone) => `${normalizePhone(phone)}@lottery.example.com`;
+    const phoneToEmail = (phone) => `user.${normalizePhone(phone)}@gmail.com`;
 
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
@@ -421,18 +421,23 @@
     }
 
     window.signupCustomer = async function () {
-      const signupBox = document.getElementById("signupOnlyFields");
-      if (signupBox.classList.contains("hidden")) {
-        signupBox.classList.remove("hidden");
-        alert("እባክዎ 'ሙሉ ስም' ሞልተው እንደገና 'አዲስ ተመዝገብ' የሚለውን ይጫኑ።");
+      const confirmBox = document.getElementById("signupConfirmField");
+      if (confirmBox.classList.contains("hidden")) {
+        confirmBox.classList.remove("hidden");
+        alert("እባክዎ 'Password እንደገና ያረጋግጡ' ሞልተው እንደገና 'አዲስ ተመዝገብ' የሚለውን ይጫኑ።");
         return;
       }
 
       const fullName = document.getElementById("custFullName").value.trim();
       const phone = normalizePhone(document.getElementById("custPhone").value);
       const password = document.getElementById("custPassword").value;
-      if (fullName.split(/\s+/).length < 2 || phone.length < 10 || password.length < 6) {
-        return alert("ሙሉ ስም (ስምና አባት)፣ ትክክለኛ ስልክ ቁጥር (09...) እና ቢያንስ 6 ቁምፊ Password ያስገቡ።");
+      const confirmPassword = document.getElementById("custConfirmPassword").value;
+
+      if (!fullName || phone.length < 10 || password.length < 6) {
+        return alert("ሙሉ ስም፣ ትክክለኛ ስልክ ቁጥር (09...) እና ቢያንስ 6 ቁምፊ Password ያስገቡ።");
+      }
+      if (password !== confirmPassword) {
+        return alert("⚠️ ሁለቱ Password አልተመሳሰሉም! ተመሳሳይ Password ያስገቡ።");
       }
 
       const { data, error } = await supabase.auth.signUp({
@@ -451,10 +456,13 @@
           role: "user"
         });
       }
+      confirmBox.classList.add("hidden");
+      document.getElementById("custConfirmPassword").value = "";
       alert("በተሳካ ሁኔታ ተመዝግበዋል! አሁን 'ግባ (Login)' የሚለውን ይጫኑ።");
     };
 
     window.loginCustomer = async function () {
+      const fullName = document.getElementById("custFullName").value.trim();
       const phone = normalizePhone(document.getElementById("custPhone").value);
       const password = document.getElementById("custPassword").value;
 
@@ -468,16 +476,24 @@
       });
       if (error) return alert("ስልክ ቁጥር ወይም Password ተሳስቷል። (" + error.message + ")");
 
+      if (fullName && data.user) {
+        await supabase.from("profiles").upsert({
+          id: data.user.id,
+          full_name: fullName,
+          phone,
+          role: "user"
+        });
+      }
+
       await initializeSession(data.user);
     };
 
     window.loginAdmin = async function () {
       const email = document.getElementById("adminEmail").value.trim().toLowerCase();
-      const phone = normalizePhone(document.getElementById("adminPhone").value);
       const password = document.getElementById("adminPassword").value;
 
-      if (!email || phone.length < 10 || !password) {
-        return alert("Admin ለመግባት Email፣ ስልክ ቁጥር እና Password ሶስቱንም ማስገባት አለብዎት።");
+      if (!email || !password) {
+        return alert("Admin ለመግባት Email እና Password ያስገቡ።");
       }
 
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -489,9 +505,9 @@
         .eq("id", data.user.id)
         .single();
 
-      if (profErr || !profile || profile.role !== "admin" || normalizePhone(profile.phone) !== phone) {
+      if (profErr || !profile || profile.role !== "admin") {
         await supabase.auth.signOut();
-        return alert("⛔ ይቅርታ! ይህ መለያ የAdmin ፈቃድ የለውም ወይም ስልክ ቁጥሩ አልተዛመደም።");
+        return alert("⛔ ይቅርታ! ይህ መለያ የAdmin ፈቃድ የለውም።");
       }
 
       await initializeSession(data.user);
@@ -656,23 +672,26 @@
       const listEl = document.getElementById("customerSummaryList");
       listEl.innerHTML = "";
 
-      const activeBookings = bookings.filter((b) => b.status === "verified" || b.status === "pending");
+      const activeBookings = bookings
+        .filter((b) => b.status === "verified" || b.status === "pending")
+        .sort((a, b) => Number(a.ticket_number) - Number(b.ticket_number));
+
       activeBookings.forEach((b) => {
         const row = document.createElement("div");
         row.className = "customer-row";
-        const maskedPhone = String(b.buyer_phone || "").replace(/(\d{4})\d+(\d{2})/, "$1****$2");
         const statusText = b.status === "verified" ? "🔒 ተረጋግጧል (Locked)" : "⏳ በመጠባበቅ ላይ";
-        row.innerHTML = `<span><strong>#${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)} (${escapeHTML(maskedPhone)})</span> <span class="badge ${b.status}">${statusText}</span>`;
+        row.innerHTML = `<span><strong>#${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)} | 📞 ${escapeHTML(b.buyer_phone || "")}</span> <span class="badge ${b.status}">${statusText}</span>`;
         listEl.appendChild(row);
       });
 
-      const verifiedNums = bookings
+      const verifiedSummary = bookings
         .filter((b) => b.status === "verified")
-        .map((b) => `#${String(b.ticket_number).padStart(2, "0")}`)
-        .join(", ");
+        .sort((a, b) => Number(a.ticket_number) - Number(b.ticket_number))
+        .map((b) => `#${String(b.ticket_number).padStart(2, "0")}: ${b.buyer_name} (${b.buyer_phone || ""})`)
+        .join(" | ");
 
       document.getElementById("buyersLineSummary").textContent =
-        `🔒 በAdmin ተረጋግጠው የተቆለፉ ቁጥሮች: ${verifiedNums || "እስካሁን የለም።"}`;
+        `🔒 የተረጋገጡ ገዢዎች (1-${TOTAL_TICKETS}): ${verifiedSummary || "እስካሁን የለም።"}`;
       document.getElementById("summaryTotalLine").textContent =
         `ጠቅላላ የተያዘ ቁጥር: ${activeBookings.length} / ${TOTAL_TICKETS}`;
     }
