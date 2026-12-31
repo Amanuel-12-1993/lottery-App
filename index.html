@@ -352,9 +352,9 @@
   </div>
 
   <script type="module">
-    import { createClient } from "https://esm.sh";
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-    const SUPABASE_URL = "https://supabase.co";
+    const SUPABASE_URL = "https://ccgczzymvbyuypzqrwix.supabase.co";
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNjZ2N6enltdmJ5dXlwenFyd2l4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0Mzc1NTgsImV4cCI6MjExNDAxMzU1OH0.JEP0zvstxcyRQlWdPzBe51l4K5Py9U0BiIbkGDk9LEM";
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -383,7 +383,7 @@
       return digits;
     }
 
-    const phoneToEmail = (phone) => `${normalizePhone(phone)}@lottery.local`;
+    const phoneToEmail = (phone) => `${normalizePhone(phone)}@lottery.example.com`;
 
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
@@ -466,7 +466,7 @@
         email: phoneToEmail(phone),
         password
       });
-      if (error) return alert("ስልክ ቁጥር ወይም Password ተሳስቷል።");
+      if (error) return alert("ስልክ ቁጥር ወይም Password ተሳስቷል። (" + error.message + ")");
 
       await initializeSession(data.user);
     };
@@ -481,7 +481,7 @@
       }
 
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) return alert("መግባት አልተሳካም: Email ወይም Password ተሳስቷል።");
+      if (error) return alert("መግባት አልተሳካም: " + error.message);
 
       const { data: profile, error: profErr } = await supabase
         .from("profiles")
@@ -527,6 +527,9 @@
       blockedTickets.clear();
       selectedTickets.clear();
       document.getElementById("adminHeaderBtn").classList.add("hidden");
+      const authBtn = document.getElementById("authHeaderBtn");
+      authBtn.textContent = "ግባ / ተመዝገብ";
+      authBtn.onclick = openAuthModal;
       closeModal("adminModal");
       setLockedState(true);
     };
@@ -577,148 +580,7 @@
     window.copyAccountNumber = function () {
       const accNum = document.getElementById("activeAccNum")?.textContent;
       if (accNum) {
-        navigator.clipboard.writeText(accNum);
-        alert(`አካውንት ቁጥር (${accNum}) Copy ተደርጓል!`);
-      }
-    };
-
-    async function loadBlockedTickets() {
-      const { data } = await supabase.from("blocked_tickets").select("ticket_number, reason");
-      blockedTickets = new Map((data || []).map((r) => [Number(r.ticket_number), r.reason || "Blocked"]));
-    }
-
-    async function loadBookings() {
-      const statusEl = document.getElementById("syncStatus");
-      const { data, error } = await supabase.from("bookings").select("*").order("ticket_number");
-      if (error) {
-        statusEl.textContent = "ስህተት: " + error.message;
-        return;
-      }
-      bookings = data || [];
-      statusEl.textContent = "🟢 ቀጥታ ተገናኝቷል (Protected)";
-      renderAll();
-    }
-
-    supabase.channel("lottery-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => loadBookings())
-      .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, () => loadSettings())
-      .on("postgres_changes", { event: "*", schema: "public", table: "blocked_tickets" }, async () => {
-        await loadBlockedTickets();
-        renderAll();
-      })
-      .subscribe();
-
-    function getBookingByTicket(num) {
-      return bookings.find((b) => Number(b.ticket_number) === Number(num));
-    }
-
-    function renderTickets() {
-      const grid = document.getElementById("ticketsGrid");
-      grid.innerHTML = "";
-      for (let i = 1; i <= TOTAL_TICKETS; i++) {
-        const b = getBookingByTicket(i);
-        const isBlocked = blockedTickets.has(i);
-        const div = document.createElement("div");
-        div.className = "ticket";
-        div.textContent = String(i).padStart(2, "0");
-
-        if (b?.status === "verified" || isBlocked) {
-          div.classList.add("taken");
-          div.title = "ተይዟል / ተቆልፏል";
-        } else if (b?.status === "pending") {
-          div.classList.add("pending");
-          div.title = "በማረጋገጥ ላይ";
-        } else if (selectedTickets.has(i)) {
-          div.classList.add("selected");
-        }
-
-        div.onclick = () => {
-          if (!currentUser) return setLockedState(true);
-          if (b?.status === "verified" || b?.status === "pending" || blockedTickets.has(i)) {
-            return alert(`ቁጥር #${i} አስቀድሞ በሌላ ሰው ተይዟል — መምረጥ አይቻልም።`);
-          }
-          if (selectedTickets.has(i)) selectedTickets.delete(i);
-          else selectedTickets.add(i);
-          renderAll();
-        };
-        grid.appendChild(div);
-      }
-    }
-
-    function renderSummary() {
-      document.getElementById("selectedCount").textContent = selectedTickets.size;
-      document.getElementById("totalPrice").textContent = (selectedTickets.size * TICKET_PRICE).toLocaleString();
-      document.getElementById("totalTicketsLabel").textContent = TOTAL_TICKETS;
-
-      const listEl = document.getElementById("customerSummaryList");
-      listEl.innerHTML = "";
-
-      const activeBookings = bookings.filter((b) => b.status === "verified" || b.status === "pending");
-      activeBookings.forEach((b) => {
-        const row = document.createElement("div");
-        row.className = "customer-row";
-        const maskedPhone = String(b.buyer_phone || "").replace(/(\d{4})\d+(\d{2})/, "$1****$2");
-        const statusText = b.status === "verified" ? "🔒 ተረጋግጧል (Locked)" : "⏳ በመጠባበቅ ላይ";
-        row.innerHTML = `<span><strong>#${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)} (${escapeHTML(maskedPhone)})</span> <span class="badge ${b.status}">${statusText}</span>`;
-        listEl.appendChild(row);
-      });
-
-      const verifiedNums = bookings
-        .filter((b) => b.status === "verified")
-        .map((b) => `#${String(b.ticket_number).padStart(2, "0")}`)
-        .join(", ");
-
-      document.getElementById("buyersLineSummary").textContent =
-        `🔒 በAdmin ተረጋግጠው የተቆለፉ ቁጥሮች: ${verifiedNums || "እስካሁን የለም።"}`;
-      document.getElementById("summaryTotalLine").textContent =
-        `ጠቅላላ የተያዘ ቁጥር: ${activeBookings.length} / ${TOTAL_TICKETS}`;
-    }
-
-    function renderAll() {
-      renderTickets();
-      renderSummary();
- = Number(data.prize_1) || 10000;
-        PRIZES.p2 = Number(data.prize_2) || 2000;
-        PRIZES.p3 = Number(data.prize_3) || 500;
-      }
-      document.getElementById("prize1Display").textContent = `${PRIZES.p1.toLocaleString()} ብር`;
-      document.getElementById("prize2Display").textContent = `${PRIZES.p2.toLocaleString()} ብር`;
-      document.getElementById("prize3Display").textContent = `${PRIZES.p3.toLocaleString()} ብር`;
-      document.getElementById("maxTicketHint").textContent = TOTAL_TICKETS;
-      selectedTickets.forEach((n) => { if (n > TOTAL_TICKETS) selectedTickets.delete(n); });
-      renderAll();
-    }
-
-    async function loadPaymentAccounts() {
-      const { data } = await supabase.from("payment_accounts").select("*").order("id");
-      paymentAccounts = data || [];
-      const select = document.getElementById("paymentMethod");
-      select.innerHTML = "";
-      paymentAccounts.forEach((acc) => {
-        const opt = document.createElement("option");
-        opt.value = acc.id;
-        opt.textContent = `${acc.bank_name} — ${acc.account_number}`;
-        select.appendChild(opt);
-      });
-      updatePayInfo();
-      renderAdminAccounts();
-    }
-
-    window.updatePayInfo = function () {
-      const id = Number(document.getElementById("paymentMethod").value);
-      const acc = paymentAccounts.find((a) => a.id === id);
-      const infoEl = document.getElementById("payInfo");
-      if (!acc) {
-        infoEl.textContent = "አካውንት አልተመዘገበም";
-        return;
-      }
-      infoEl.innerHTML = `<strong>${escapeHTML(acc.bank_name)}</strong><br>አካውንት ቁጥር: <span id="activeAccNum" style="color:#4ade80; font-weight:800;">${escapeHTML(acc.account_number)}</span><br>ስም: ${escapeHTML(acc.account_holder)}`;
-    };
-
-    window.copyAccountNumber = function () {
-      const accNum = document.getElementById("activeAccNum")?.textContent;
-      if (accNum) {
-        navigator.clipboard.writeText(accNum);
+        navigator.clipboard?.writeText(accNum);
         alert(`አካውንት ቁጥር (${accNum}) Copy ተደርጓል!`);
       }
     };
@@ -996,4 +858,3 @@
   </script>
 </body>
 </html>
-
