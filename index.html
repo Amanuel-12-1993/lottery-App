@@ -1,4 +1,4 @@
-[12/30/2026 10:22 PM] Aman: <!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="am">
 <head>
   <meta charset="UTF-8" />
@@ -67,7 +67,7 @@
     .ticket.selected { background: #2563eb; border-color: #93c5fd; color: #fff; }
     .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: #cbd5e1; margin-top: 6px; }
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
-[12/30/2026 10:22 PM] Aman: .customer-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; }
+ .customer-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; }
     .customer-row {
       background: #0f172a; border: 1px solid #334155; border-radius: 10px;
       padding: 9px 12px; display: flex; justify-content: space-between; align-items: center;
@@ -152,7 +152,7 @@
         <div class="value" id="totalTicketsLabel">100</div>
       </div>
     </div>
-[12/30/2026 10:22 PM] Aman: <div class="section">
+ <div class="section">
       <label for="paymentMethod">የክፍያ ዘዴ ይምረጡ</label>
       <select id="paymentMethod" onchange="updatePayInfo()">
         <option value="CBE">CBE (Commercial Bank of Ethiopia)</option>
@@ -241,7 +241,7 @@
           </div>
           <div>
             <label for="settingTicketPrice">የአንድ ትኬት ዋጋ (ብር)</label>
-[12/30/2026 10:22 PM] Aman: <input id="settingTicketPrice" type="number" min="1" step="1" placeholder="200" />
+ <input id="settingTicketPrice" type="number" min="1" step="1" placeholder="200" />
           </div>
         </div>
         <div class="row-actions">
@@ -348,7 +348,7 @@
       }
       alert("ተመዝግበዋል። አሁን መግባት ይችላሉ።");
     };
-[12/30/2026 10:22 PM] Aman: window.loginUser = async function () {
+ window.loginUser = async function () {
       const phone = document.getElementById("authPhone").value.trim();
       const password = document.getElementById("authPassword").value;
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -458,7 +458,7 @@
     function getBookingByTicket(num) {
       return bookings.find((b) => Number(b.ticket_number) === Number(num));
     }
-[12/30/2026 10:22 PM] Aman: function renderTickets() {
+ function renderTickets() {
       const grid = document.getElementById("ticketsGrid");
       grid.innerHTML = "";
       for (let i = 1; i <= TOTAL_TICKETS; i++) {
@@ -548,7 +548,7 @@
               <div>ዘዴ: ${b.payment_method  "-"} | ደረሰኝ: ${b.tx_ref  "-"} | ዋጋ: ${b.unit_price || TICKET_PRICE} ብር | ሁኔታ: <strong>${b.status}</strong></div>
               <div class="row-actions">
                 <button type="button" class="btn-primary" onclick="verifyBooking(${b.ticket_number})">ብር ገብቷል (ቀይ አድርግ)</button>
-[12/30/2026 10:22 PM] Aman: <button type="button" class="btn-danger" onclick="deleteBooking(${b.ticket_number})">ሰርዝ</button>
+<button type="button" class="btn-danger" onclick="deleteBooking(${b.ticket_number})">ሰርዝ</button>
               </div>
             </div>
           `).join("")
