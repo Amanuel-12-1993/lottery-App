@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="am">
 <head>
   <meta charset="UTF-8" />
@@ -297,10 +297,10 @@
     }
 
     const PAY_DETAILS = {
-      CBE: "CBE: 1000XXXXXXXX — ስም: Amanuel Getahun",
-      Telebirr: "Telebirr: 09XXXXXXXX — ስም: Amanuel Getahun",
-      Dashen: "Dashen: 5XXXXXXXXX — ስም: Amanuel Getahun",
-      Lion: "አንበሳ ባንክ: XXXXXXXXXX — ስም: Amanuel Getahun"
+      CBE: "CBE: 1000178798883 — ስም: Amanuel Getahun Gebretsadik",
+      Telebirr: "Telebirr: 0964483697 — ስም: Amanuel Getahun Gebretsadik",
+      Dashen: "Dashen: 5535915396011 — ስም: Amanuel Getahun Gebretsadik",
+      Lion: "አንበሳ ባንክ: 00313668351 — ስም: Amanuel Getahun Gebretsadik"
     };
 
     window.updatePayInfo = function () {
@@ -458,7 +458,7 @@
     function getBookingByTicket(num) {
       return bookings.find((b) => Number(b.ticket_number) === Number(num));
     }
- function renderTickets() {
+function renderTickets() {
       const grid = document.getElementById("ticketsGrid");
       grid.innerHTML = "";
       for (let i = 1; i <= TOTAL_TICKETS; i++) {
@@ -548,7 +548,7 @@
               <div>ዘዴ: ${b.payment_method  "-"} | ደረሰኝ: ${b.tx_ref  "-"} | ዋጋ: ${b.unit_price || TICKET_PRICE} ብር | ሁኔታ: <strong>${b.status}</strong></div>
               <div class="row-actions">
                 <button type="button" class="btn-primary" onclick="verifyBooking(${b.ticket_number})">ብር ገብቷል (ቀይ አድርግ)</button>
-<button type="button" class="btn-danger" onclick="deleteBooking(${b.ticket_number})">ሰርዝ</button>
+ <button type="button" class="btn-danger" onclick="deleteBooking(${b.ticket_number})">ሰርዝ</button>
               </div>
             </div>
           `).join("")
@@ -579,6 +579,8 @@
     }
 
     updatePayInfo();
+    renderAll();
+
     const { data: { session } } = await supabase.auth.getSession();
     await loadProfileAndUI(session?.user || null);
     await loadSettings();
