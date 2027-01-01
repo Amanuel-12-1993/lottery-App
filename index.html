@@ -131,7 +131,7 @@
     }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; }
     .badge.pending { background: #78350f; color: #fde68a; }
-    .badge.verified { background: #7f1d1d; color: #fecaca; }
+    .badge.verified, .badge.approved { background: #7f1d1d; color: #fecaca; }
     .status-bar {
       font-size: 12px; color: #94a3b8; margin-bottom: 10px;
       display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -372,17 +372,18 @@
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let TOTAL_TICKETS = 100;
-    const FIXED_TICKET_PRICE = 200;
-    let TICKET_PRICE = FIXED_TICKET_PRICE;
+    let TICKET_PRICE = 200;
     let PRIZES = { p1: 10000, p2: 2000, p3: 500 };
 
     let paymentAccounts = [];
-    let bookings = [];
+    let boardBookings = [];
+    let adminBookings = [];
     let blockedTickets = new Map();
     let selectedTickets = new Set();
     let currentUser = null;
     let currentRole = "user";
     let deferredPrompt = null;
+    let realtimeChannel = null;
 
     function escapeHTML(str) {
       return String(str || "").replace(/[&<>"']/g, (m) => ({
@@ -394,6 +395,13 @@
       let digits = String(phone || "").replace(/\D/g, "");
       if (digits.startsWith("251")) digits = "0" + digits.slice(3);
       return digits;
+    }
+
+    function normalizeStatus(status) {
+      const s = String(status || "").toLowerCase();
+      if (s === "approved" || s === "verified") return "verified";
+      if (s === "pending") return "pending";
+      return s;
     }
 
     const phoneToEmail = (phone) => `user.${normalizePhone(phone)}@gmail.com`;
@@ -473,7 +481,6 @@
     };
 
     window.loginCustomer = async function () {
-      const fullName = document.getElementById("custFullName").value.trim();
       const phone = normalizePhone(document.getElementById("custPhone").value);
       const password = document.getElementById("custPassword").value;
 
@@ -531,6 +538,23 @@
       await initializeSession(data.user);
     };
 
+    function subscribeRealtime() {
+      if (realtimeChannel) {
+        supabase.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
+
+      realtimeChannel = supabase.channel("lottery-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => loadBookings())
+        .on("postgres_changes", { event: "*", schema: "public", table: "lottery_settings" }, () => loadSettings())
+        .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, () => loadSettings())
+        .on("postgres_changes", { event: "*", schema: "public", table: "blocked_tickets" }, async () => {
+          await loadBlockedTickets();
+          renderAll();
+        })
+        .subscribe();
+    }
+
     async function initializeSession(user) {
       currentUser = user;
       const { data: profile } = await supabase
@@ -556,15 +580,21 @@
       authBtn.textContent = "ውጣ";
       authBtn.onclick = logoutUser;
 
+      subscribeRealtime();
       await Promise.all([loadSettings(), loadPaymentAccounts(), loadBlockedTickets(), loadBookings()]);
       setLockedState(false);
     }
 
     window.logoutUser = async function () {
       await supabase.auth.signOut();
+      if (realtimeChannel) {
+        supabase.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
       currentUser = null;
       currentRole = "user";
-      bookings = [];
+      boardBookings = [];
+      adminBookings = [];
       blockedTickets.clear();
       selectedTickets.clear();
       document.getElementById("adminHeaderBtn").classList.add("hidden");
@@ -576,16 +606,36 @@
     };
 
     async function loadSettings() {
-      const { data } = await supabase.from("settings").select("*").eq("id", 1).single();
-      if (data) {
-        TOTAL_TICKETS = Math.max(1, Number(data.total_tickets) || 100);
-        TICKET_PRICE = FIXED_TICKET_PRICE;
-        PRIZES.p1 = Number(data.prize_1) || 10000;
-        PRIZES.p2 = Number(data.prize_2) || 2000;
-        PRIZES.p3 = Number(data.prize_3) || 500;
-      } else {
-        TICKET_PRICE = FIXED_TICKET_PRICE;
+      let loaded = false;
+
+      const { data: lsData, error: lsErr } = await supabase
+        .from("lottery_settings")
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (!lsErr && lsData) {
+        TOTAL_TICKETS = Math.max(1, Number(lsData.total_tickets) || 100);
+        TICKET_PRICE = Math.max(1, Number(lsData.ticket_price) || 200);
+        loaded = true;
       }
+
+      const { data: legacyData, error: legacyErr } = await supabase
+        .from("settings")
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (!legacyErr && legacyData) {
+        if (!loaded) {
+          TOTAL_TICKETS = Math.max(1, Number(legacyData.total_tickets) || 100);
+          TICKET_PRICE = Math.max(1, Number(legacyData.ticket_price) || 200);
+        }
+        PRIZES.p1 = Number(legacyData.prize_1) || 10000;
+        PRIZES.p2 = Number(legacyData.prize_2) || 2000;
+        PRIZES.p3 = Number(legacyData.prize_3) || 500;
+      }
+
       document.getElementById("prize1Display").textContent = `${PRIZES.p1.toLocaleString()} ብር`;
       document.getElementById("prize2Display").textContent = `${PRIZES.p2.toLocaleString()} ብር`;
       document.getElementById("prize3Display").textContent = `${PRIZES.p3.toLocaleString()} ብር`;
@@ -632,40 +682,61 @@
     };
 
     async function loadBlockedTickets() {
-      const { data } = await supabase.from("blocked_tickets").select("ticket_number, reason");
+      const { data, error } = await supabase.from("blocked_tickets").select("ticket_number, reason");
+      if (error) {
+        blockedTickets = new Map();
+        return;
+      }
       blockedTickets = new Map((data || []).map((r) => [Number(r.ticket_number), r.reason || "Blocked"]));
     }
 
     async function loadBookings() {
       const statusEl = document.getElementById("syncStatus");
-      const { data, error } = await supabase.from("bookings").select("*").order("ticket_number");
-      if (error) {
-        statusEl.textContent = "ስህተት: " + error.message;
+
+      const { data: rpcData, error: rpcErr } = await supabase.rpc("get_lottery_board");
+      if (!rpcErr && Array.isArray(rpcData)) {
+        boardBookings = rpcData.map((r) => ({
+          ...r,
+          status: normalizeStatus(r.status)
+        }));
+      } else {
+        const { data: viewData } = await supabase.from("public_bookings").select("*").order("ticket_number");
+        boardBookings = (viewData || []).map((r) => ({
+          ...r,
+          status: normalizeStatus(r.status)
+        }));
+      }
+
+      if (currentRole === "admin") {
+        const { data: rawData, error: rawErr } = await supabase.from("bookings").select("*").order("ticket_number");
+        if (!rawErr && Array.isArray(rawData)) {
+          adminBookings = rawData.map((r) => ({
+            ...r,
+            status: normalizeStatus(r.status)
+          }));
+        }
+      } else {
+        adminBookings = [];
+      }
+
+      if (rpcErr && currentRole !== "admin") {
+        statusEl.textContent = "ስህተት: " + rpcErr.message;
         return;
       }
-      bookings = data || [];
+
       statusEl.textContent = "🟢 ቀጥታ ተገናኝቷል (Protected)";
       renderAll();
     }
 
-    supabase.channel("lottery-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => loadBookings())
-      .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, () => loadSettings())
-      .on("postgres_changes", { event: "*", schema: "public", table: "blocked_tickets" }, async () => {
-        await loadBlockedTickets();
-        renderAll();
-      })
-      .subscribe();
-
-    function getBookingByTicket(num) {
-      return bookings.find((b) => Number(b.ticket_number) === Number(num));
+    function getBoardBookingByTicket(num) {
+      return boardBookings.find((b) => Number(b.ticket_number) === Number(num));
     }
 
     function renderTickets() {
       const grid = document.getElementById("ticketsGrid");
       grid.innerHTML = "";
       for (let i = 1; i <= TOTAL_TICKETS; i++) {
-        const b = getBookingByTicket(i);
+        const b = getBoardBookingByTicket(i);
         const isBlocked = blockedTickets.has(i);
         const div = document.createElement("div");
         div.className = "ticket";
@@ -702,7 +773,7 @@
       const listEl = document.getElementById("customerSummaryList");
       listEl.innerHTML = "";
 
-      const activeBookings = bookings
+      const activeBookings = boardBookings
         .filter((b) => b.status === "verified" || b.status === "pending")
         .sort((a, b) => Number(a.ticket_number) - Number(b.ticket_number));
 
@@ -710,14 +781,16 @@
         const row = document.createElement("div");
         row.className = "customer-row";
         const statusText = b.status === "verified" ? "🔒 ተረጋግጧል (Locked)" : "⏳ በመጠባበቅ ላይ";
-        row.innerHTML = `<span><strong>#${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)} | 📞 ${escapeHTML(b.buyer_phone || "")}</span> <span class="badge ${b.status}">${statusText}</span>`;
+        const adminRow = currentRole === "admin" ? adminBookings.find((r) => Number(r.ticket_number) === Number(b.ticket_number)) : null;
+        const phoneText = adminRow?.buyer_phone ? ` | 📞 ${escapeHTML(adminRow.buyer_phone)}` : "";
+        row.innerHTML = `<span><strong>#${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)}${phoneText}</span> <span class="badge ${b.status}">${statusText}</span>`;
         listEl.appendChild(row);
       });
 
-      const verifiedSummary = bookings
+      const verifiedSummary = boardBookings
         .filter((b) => b.status === "verified")
         .sort((a, b) => Number(a.ticket_number) - Number(b.ticket_number))
-        .map((b) => `#${String(b.ticket_number).padStart(2, "0")}: ${b.buyer_name} (${b.buyer_phone || ""})`)
+        .map((b) => `#${String(b.ticket_number).padStart(2, "0")}: ${b.buyer_name}`)
         .join(" | ");
 
       document.getElementById("buyersLineSummary").textContent =
@@ -757,7 +830,7 @@
         buyer_phone: buyerPhone,
         payment_method: acc ? `${acc.bank_name} (${acc.account_number})` : "Unknown",
         tx_ref: txRef,
-        amount: FIXED_TICKET_PRICE,
+        amount: TICKET_PRICE,
         status: "pending"
       }));
 
@@ -770,7 +843,7 @@
         await loadBookings();
         selectedTickets.clear();
         renderAll();
-        return alert("⚠️ ይቅርታ! ከመረጡት ቁጥሮች አንዱ አስቀድሞ በሌላ ሰው ተይዟል (የቀደመው ወስዶታል)። እባክዎ ሌላ ነፃ ቁጥር ይምረጡ።");
+        return alert("⚠️ ይቅርታ! ከመረጡት ቁጥሮች አንዱ አስቀድሞ በሌላ ሰው ተይዟል (የቀደመው ወስዶታል) ወይም ከገደብ ውጭ ነው። እባክዎ ሌላ ነፃ ቁጥር ይምረጡ።");
       }
 
       selectedTickets.clear();
@@ -782,7 +855,7 @@
     window.openAdminModal = function () {
       if (currentRole !== "admin") return alert("⛔ ለAdmin ብቻ የተፈቀደ ነው።");
       document.getElementById("settingTotalTickets").value = TOTAL_TICKETS;
-      document.getElementById("settingTicketPrice").value = FIXED_TICKET_PRICE;
+      document.getElementById("settingTicketPrice").value = TICKET_PRICE;
       document.getElementById("settingPrize1").value = PRIZES.p1;
       document.getElementById("settingPrize2").value = PRIZES.p2;
       document.getElementById("settingPrize3").value = PRIZES.p3;
@@ -794,27 +867,34 @@
     window.saveLotterySettings = async function () {
       if (currentRole !== "admin") return;
       const newTotal = parseInt(document.getElementById("settingTotalTickets").value, 10);
+      const newPrice = parseInt(document.getElementById("settingTicketPrice").value, 10);
       const p1 = parseInt(document.getElementById("settingPrize1").value, 10);
       const p2 = parseInt(document.getElementById("settingPrize2").value, 10);
       const p3 = parseInt(document.getElementById("settingPrize3").value, 10);
 
-      if (!newTotal || newTotal < 1) {
-        return alert("ትክክለኛ የትኬት ብዛት ያስገቡ።");
+      if (!newTotal || newTotal < 1 || !newPrice || newPrice < 1) {
+        return alert("ትክክለኛ የትኬት ብዛት እና የአንድ ትኬት ዋጋ ያስገቡ።");
       }
 
-      const { error } = await supabase.from("settings").upsert({
+      const { error: rpcErr } = await supabase.rpc("update_lottery_settings", {
+        p_total_tickets: newTotal,
+        p_ticket_price: newPrice
+      });
+
+      if (rpcErr) return alert(rpcErr.message);
+
+      await supabase.from("settings").upsert({
         id: 1,
         total_tickets: newTotal,
-        ticket_price: FIXED_TICKET_PRICE,
+        ticket_price: newPrice,
         prize_1: p1 || 10000,
         prize_2: p2 || 2000,
         prize_3: p3 || 500,
         updated_at: new Date().toISOString()
-      });
+      }).catch(() => {});
 
-      if (error) return alert(error.message);
       await loadSettings();
-      alert("✅ ቅንብሮቹ ተቀምጠዋል! (የአንድ ትኬት ዋጋ 200 ብር ሆኖ ተጠብቋል)");
+      alert(`✅ ቅንብሮቹ ተቀምጠዋል! (${newTotal} ትኬት · ${newPrice} ብር/ትኬት)`);
     };
 
     window.addPaymentAccount = async function () {
@@ -873,7 +953,8 @@
 
     window.verifyBooking = async function (id) {
       if (currentRole !== "admin") return;
-      await supabase.from("bookings").update({ status: "verified" }).eq("id", id);
+      const { error } = await supabase.from("bookings").update({ status: "approved" }).eq("id", id);
+      if (error) return alert(error.message);
       await loadBookings();
     };
 
@@ -891,12 +972,12 @@
       document.getElementById("blockedTicketsList").textContent =
         blockedTickets.size > 0 ? "የታገዱ ቁጥሮች: " + Array.from(blockedTickets.keys()).join(", ") : "";
 
-      if (bookings.length === 0) {
+      if (adminBookings.length === 0) {
         container.innerHTML = "<p style='font-size:12px; color:#94a3b8;'>እስካሁን የተያዘ ትኬት የለም።</p>";
         return;
       }
 
-      container.innerHTML = bookings.map((b) => `<div class="booking-item"> <div><strong>ቁጥር #${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)} (${escapeHTML(b.buyer_phone)})</div> <div>ባንክ: ${escapeHTML(b.payment_method)} | ደረሰኝ (Tx): <strong>${escapeHTML(b.tx_ref)}</strong></div> <div>ሁኔታ: <span class="badge ${b.status}">${b.status === "verified" ? "ተረጋግጧል (Locked)" : "በመጠባበቅ ላይ"}</span></div> <div class="row-actions"> ${b.status !== "verified" ? `<button type="button" class="btn-primary" style="padding:6px; font-size:12px;" onclick="verifyBooking(${b.id})">✅ አረጋግጥ (Lock)</button>` : ""} <button type="button" class="btn-danger" style="padding:6px; font-size:12px;" onclick="rejectBooking(${b.id})">❌ ሰርዝ / ክፈት</button> </div> </div>`).join("");
+      container.innerHTML = adminBookings.map((b) => `<div class="booking-item"> <div><strong>ቁጥር #${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)} (${escapeHTML(b.buyer_phone)})</div> <div>ባንክ: ${escapeHTML(b.payment_method)} | ደረሰኝ (Tx): <strong>${escapeHTML(b.tx_ref)}</strong></div> <div>ሁኔታ: <span class="badge ${b.status}">${b.status === "verified" ? "ተረጋግጧል (Locked)" : "በመጠባበቅ ላይ"}</span></div> <div class="row-actions"> ${b.status !== "verified" ? `<button type="button" class="btn-primary" style="padding:6px; font-size:12px;" onclick="verifyBooking(${b.id})">✅ አረጋግጥ (Lock)</button>` : ""} <button type="button" class="btn-danger" style="padding:6px; font-size:12px;" onclick="rejectBooking(${b.id})">❌ ሰርዝ / ክፈት</button> </div> </div>`).join("");
     }
 
     supabase.auth.getSession().then(({ data }) => {
