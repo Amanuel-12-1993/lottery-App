@@ -85,11 +85,18 @@
       padding: 11px 4px; text-align: center; border-radius: 10px;
       background: #0f172a; border: 1px solid #475569; cursor: pointer;
       font-weight: 700; font-size: 13px; user-select: none;
-      touch-action: manipulation;
+      touch-action: manipulation; position: relative;
     }
     .ticket.pending { background: #78350f; border-color: #f59e0b; color: #fde68a; cursor: not-allowed; }
     .ticket.taken { background: #b91c1c; border-color: #f87171; color: #ffffff; cursor: not-allowed; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12); }
     .ticket.selected { background: #2563eb; border-color: #93c5fd; color: #fff; }
+    .ticket.drawn-green {
+      background: #14532d;
+      border-color: #22c55e;
+      color: #dcfce7;
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.55);
+    }
+
     .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: #cbd5e1; margin-top: 6px; }
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
     .customer-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; }
@@ -107,13 +114,24 @@
       margin-top: 10px; padding-top: 10px; border-top: 1px solid #334155;
       font-weight: 800; font-size: 14px; color: #4ade80;
     }
+    .winners-green-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(22, 163, 74, 0.16);
+      border: 1px solid #22c55e;
+      color: #dcfce7;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+    .winners-green-box strong { color: #4ade80; }
     .bottom-bar {
       position: fixed; bottom: 0; left: 0; right: 0;
       background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(10px);
       border-top: 1px solid #334155; padding: 12px 16px; z-index: 60;
     }
     .bottom-inner { max-width: 720px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
-    .btn-primary { background: #16a34a; border: none; font-weight: 800; font-size: 15px; cursor: pointer; color: #fff; }
+    .btn-primary { background: #16a34a; border: none; font-weight: 800; font-size: 14px; cursor: pointer; color: #fff; }
     .btn-secondary { background: #334155; border: none; font-weight: 700; cursor: pointer; color: #fff; }
     .btn-danger { background: #b91c1c; border: none; font-weight: 700; cursor: pointer; color: #fff; }
     .hidden { display: none !important; }
@@ -125,7 +143,8 @@
       width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto;
       background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 18px;
     }
-    .row-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .row-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .row-actions > button { flex: 1 1 120px; }
     .booking-item {
       background: #0f172a; border: 1px solid #334155; border-radius: 10px;
       padding: 10px; margin-bottom: 8px; font-size: 12px; line-height: 1.5;
@@ -224,6 +243,7 @@
         </div>
       </div>
       <div id="ticketsGrid" class="tickets"></div>
+      <div id="gridWinnersGreenBox" class="winners-green-box hidden"></div>
     </div>
 
     <div class="section">
@@ -231,6 +251,7 @@
       <div id="customerSummaryList" class="customer-list"></div>
       <div id="buyersLineSummary" class="buyers-line-box">የተረጋገጡ ቁጥሮች: እስካሁን የለም።</div>
       <div id="summaryTotalLine" class="summary-total-line">ጠቅላላ የተያዘ ቁጥር: 0 / 100</div>
+      <div id="winnersGreenBox" class="winners-green-box hidden"></div>
     </div>
   </main>
 
@@ -298,6 +319,19 @@
       <h3>🔒 Admin መቆጣጠሪያ</h3>
 
       <div class="section" style="margin-bottom:12px;">
+        <label>🎲 የዕጣ ማውጫ (ሲወጣ ብቻ በአረንጓዴ ሳጥን ይታያል — በቁጥሮቹ ላይ አይጠቆምም)</label>
+        <div class="row-actions">
+          <button type="button" id="drawBtn1" class="btn-primary" onclick="drawPrize(1)">🥇 1ኛ እጣ አውጣ</button>
+          <button type="button" id="drawBtn2" class="btn-primary" onclick="drawPrize(2)">🥈 2ኛ እጣ አውጣ</button>
+          <button type="button" id="drawBtn3" class="btn-primary" onclick="drawPrize(3)">🥉 3ኛ እጣ አውጣ</button>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn-danger" onclick="resetDrawWinners()">🔄 ዕጣ አጽዳ (Reset)</button>
+        </div>
+        <div id="adminDrawStatus" style="margin-top:8px; font-size:12px; color:#86efac;"></div>
+      </div>
+
+      <div class="section" style="margin-bottom:12px;">
         <label>⚙️ የትኬት ብዛት፣ ዋጋ እና ሽልማቶች</label>
         <div class="grid-2" style="margin-top:8px;">
           <div>
@@ -312,16 +346,16 @@
         <div class="grid-2" style="margin-top:8px;">
           <div>
             <label for="settingPrize1">1ኛ እጣ (ብር)</label>
-            <input id="settingPrize1" type="number" min="1" />
+            <input id="settingPrize1" type="number" min="0" />
           </div>
           <div>
             <label for="settingPrize2">2ኛ እጣ (ብር)</label>
-            <input id="settingPrize2" type="number" min="1" />
+            <input id="settingPrize2" type="number" min="0" />
           </div>
         </div>
         <div style="margin-top:8px;">
           <label for="settingPrize3">3ኛ እጣ (ብር)</label>
-          <input id="settingPrize3" type="number" min="1" />
+          <input id="settingPrize3" type="number" min="0" />
         </div>
         <div class="row-actions">
           <button type="button" class="btn-primary" onclick="saveLotterySettings()">ቅንብሮችን አስቀምጥ</button>
@@ -380,6 +414,7 @@
     let boardBookings = [];
     let adminBookings = [];
     let blockedTickets = new Map();
+    let drawWinners = [];
     let selectedTickets = new Set();
     let currentUser = null;
     let currentRole = "user";
@@ -473,7 +508,9 @@
       if (data.user) {
         await supabase.from("profiles").upsert({
           id: data.user.id,
-          role: "user"
+          role: "user",
+          full_name: fullName,
+          phone
         }, { onConflict: "id" });
       }
       confirmBox.classList.add("hidden");
@@ -496,10 +533,19 @@
       if (error) return alert("ስልክ ቁጥር ወይም Password ተሳስቷል። (" + error.message + ")");
 
       if (data.user) {
-        await supabase.from("profiles").upsert({
-          id: data.user.id,
-          role: "user"
-        }, { onConflict: "id" });
+        const { data: existingProf } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", data.user.id)
+          .maybeSingle();
+
+        if (!existingProf) {
+          await supabase.from("profiles").upsert({
+            id: data.user.id,
+            role: "user",
+            phone
+          }, { onConflict: "id" });
+        }
       }
 
       await initializeSession(data.user);
@@ -553,6 +599,7 @@
           await loadBlockedTickets();
           renderAll();
         })
+        .on("postgres_changes", { event: "*", schema: "public", table: "draw_winners" }, () => loadDrawWinners())
         .subscribe();
     }
 
@@ -582,7 +629,13 @@
       authBtn.onclick = logoutUser;
 
       subscribeRealtime();
-      await Promise.all([loadSettings(), loadPaymentAccounts(), loadBlockedTickets(), loadBookings()]);
+      await Promise.all([
+        loadSettings(),
+        loadPaymentAccounts(),
+        loadBlockedTickets(),
+        loadBookings(),
+        loadDrawWinners()
+      ]);
       setLockedState(false);
     }
 
@@ -596,13 +649,17 @@
       currentRole = "user";
       boardBookings = [];
       adminBookings = [];
+      drawWinners = [];
       blockedTickets.clear();
       selectedTickets.clear();
+      document.getElementById("userBar").textContent = "አልገቡም";
       document.getElementById("adminHeaderBtn").classList.add("hidden");
       const authBtn = document.getElementById("authHeaderBtn");
       authBtn.textContent = "ግባ / ተመዝገብ";
       authBtn.onclick = openAuthModal;
       closeModal("adminModal");
+      renderWinnersBox();
+      await loadPublicBoard();
       setLockedState(true);
     };
 
@@ -699,6 +756,100 @@
       blockedTickets = new Map((data || []).map((r) => [Number(r.ticket_number), r.reason || "Blocked"]));
     }
 
+    async function loadDrawWinners() {
+      const { data, error } = await supabase
+        .from("draw_winners")
+        .select("*")
+        .order("prize_rank", { ascending: true });
+      if (error) {
+        drawWinners = [];
+      } else {
+        drawWinners = data || [];
+      }
+      renderAll();
+    }
+
+    function renderDrawButtonsState() {
+      const drawnRanks = new Set(drawWinners.map((w) => Number(w.prize_rank)));
+      [1, 2, 3].forEach((r) => {
+        const btn = document.getElementById(`drawBtn${r}`);
+        if (!btn) return;
+        btn.disabled = drawnRanks.has(r);
+        btn.style.opacity = drawnRanks.has(r) ? "0.55" : "1";
+      });
+      const statusEl = document.getElementById("adminDrawStatus");
+      if (!statusEl) return;
+      if (!drawWinners.length) {
+        statusEl.textContent = "እስካሁን የወጣ እጣ የለም።";
+      } else {
+        statusEl.textContent = "የወጡ እጣዎች: " + drawWinners
+          .map((w) => `${w.prize_rank}ኛ=#${w.ticket_number} (${w.buyer_name})`)
+          .join(" | ");
+      }
+    }
+
+    function findWinnerPhone(winnerRow) {
+      if (winnerRow?.buyer_phone) return String(winnerRow.buyer_phone);
+      const tNum = Number(winnerRow?.ticket_number);
+      const adminMatch = adminBookings.find((b) => Number(b.ticket_number) === tNum);
+      if (adminMatch?.buyer_phone) return String(adminMatch.buyer_phone);
+      const boardMatch = boardBookings.find((b) => Number(b.ticket_number) === tNum);
+      if (boardMatch?.buyer_phone) return String(boardMatch.buyer_phone);
+      return "";
+    }
+
+    function buildWinnersHTML() {
+      const medals = { 1: "🥇 1ኛ እጣ", 2: "🥈 2ኛ እጣ", 3: "🥉 3ኛ እጣ" };
+      const rows = drawWinners.map((w) => {
+        const amt = Number(w.prize_amount || 0).toLocaleString();
+        const phone = findWinnerPhone(w);
+        const phonePart = phone ? ` · ስልክ: <strong>${escapeHTML(phone)}</strong>` : "";
+        return `<div>${medals[w.prize_rank] || `${w.prize_rank}ኛ እጣ`} — ቁጥር <strong>#${String(w.ticket_number).padStart(2, "0")}</strong> · ስም: <strong>${escapeHTML(w.buyer_name)}</strong>${phonePart} (${amt} ብር)</div>`;
+      }).join("");
+      return `<div style="font-weight:800; font-size:14px; color:#4ade80; margin-bottom:4px;">🎉 ደስ አላችሁ! የዕጣ አሸናፊዎች</div>${rows}`;
+    }
+
+    function renderWinnersBox() {
+      const bottomBox = document.getElementById("winnersGreenBox");
+      const gridBox = document.getElementById("gridWinnersGreenBox");
+      if (!drawWinners.length) {
+        if (bottomBox) { bottomBox.classList.add("hidden"); bottomBox.innerHTML = ""; }
+        if (gridBox) { gridBox.classList.add("hidden"); gridBox.innerHTML = ""; }
+        return;
+      }
+      const html = buildWinnersHTML();
+      if (bottomBox) { bottomBox.innerHTML = html; bottomBox.classList.remove("hidden"); }
+      if (gridBox) { gridBox.innerHTML = html; gridBox.classList.remove("hidden"); }
+    }
+
+    window.drawPrize = async function (rank) {
+      if (currentRole !== "admin") return alert("⛔ ለAdmin ብቻ የተፈቀደ ነው።");
+      const btn = document.getElementById(`drawBtn${rank}`);
+      if (btn) btn.disabled = true;
+
+      const { data, error } = await supabase.rpc("draw_single_prize", { p_rank: rank });
+      if (error) {
+        renderDrawButtonsState();
+        return alert("⚠️ ዕጣ ማውጣት አልተቻለም: " + error.message);
+      }
+
+      await loadDrawWinners();
+      if (data) {
+        alert(`🎉 ${rank}ኛ እጣ በተሳካ ሁኔታ ወጥቷል! ውጤቱ ከታች በአረንጓዴ ሳጥን ተመዝግቧል።`);
+      }
+    };
+
+    window.resetDrawWinners = async function () {
+      if (currentRole !== "admin") return alert("⛔ ለAdmin ብቻ የተፈቀደ ነው።");
+      if (!confirm("የወጡትን 1ኛ፣ 2ኛ እና 3ኛ እጣ ውጤቶች ማጽዳት ይፈልጋሉ?")) return;
+
+      const { error } = await supabase.rpc("reset_draw_winners");
+      if (error) return alert("⚠️ ማጽዳት አልተቻለም: " + error.message);
+
+      await loadDrawWinners();
+      alert("✅ የዕጣ ውጤቶች ተጸድተዋል።");
+    };
+
     async function loadBookings() {
       const statusEl = document.getElementById("syncStatus");
 
@@ -749,19 +900,28 @@
         const isBlocked = blockedTickets.has(i);
         const div = document.createElement("div");
         div.className = "ticket";
-        div.textContent = String(i).padStart(2, "0");
+
+        const numLabel = String(i).padStart(2, "0");
+        let subHtml = "";
+
+        const isDrawnWinner = drawWinners.some((w) => Number(w.ticket_number) === i);
+        if (isDrawnWinner) {
+          div.classList.add("drawn-green");
+        }
 
         if (b?.status === "verified" || isBlocked) {
           div.classList.add("taken");
           div.title = isBlocked ? "ተቆልፏል (Admin)" : `ተረጋግጧል / ተይዟል: ${b?.buyer_name || ""}`;
-          div.innerHTML = `${String(i).padStart(2, "0")}<div style="font-size:9px; opacity:0.95; margin-top:1px;">🔒</div>`;
+          subHtml = `<div style="font-size:9px; opacity:0.95; margin-top:1px;">🔒</div>`;
         } else if (b?.status === "pending") {
           div.classList.add("pending");
           div.title = "በማረጋገጥ ላይ";
-          div.innerHTML = `${String(i).padStart(2, "0")}<div style="font-size:9px; opacity:0.95; margin-top:1px;">⏳</div>`;
+          subHtml = `<div style="font-size:9px; opacity:0.95; margin-top:1px;">⏳</div>`;
         } else if (selectedTickets.has(i)) {
           div.classList.add("selected");
         }
+
+        div.innerHTML = `${numLabel}${subHtml}`;
 
         div.onclick = () => {
           if (!currentUser) return setLockedState(true);
@@ -813,7 +973,11 @@
     function renderAll() {
       renderTickets();
       renderSummary();
-      if (currentRole === "admin") renderAdminBookings();
+      renderWinnersBox();
+      if (currentRole === "admin") {
+        renderAdminBookings();
+        renderDrawButtonsState();
+      }
     }
 
     window.confirmBooking = async function () {
@@ -872,6 +1036,7 @@
       document.getElementById("settingPrize3").value = PRIZES.p3;
       renderAdminBookings();
       renderAdminAccounts();
+      renderDrawButtonsState();
       document.getElementById("adminModal").classList.remove("hidden");
     };
 
@@ -1002,7 +1167,13 @@
 
     async function loadPublicBoard() {
       subscribeRealtime();
-      await Promise.all([loadSettings(), loadPaymentAccounts(), loadBlockedTickets(), loadBookings()]);
+      await Promise.all([
+        loadSettings(),
+        loadPaymentAccounts(),
+        loadBlockedTickets(),
+        loadBookings(),
+        loadDrawWinners()
+      ]);
     }
 
     supabase.auth.getSession().then(async ({ data }) => {
