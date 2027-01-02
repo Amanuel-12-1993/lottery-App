@@ -85,9 +85,10 @@
       padding: 11px 4px; text-align: center; border-radius: 10px;
       background: #0f172a; border: 1px solid #475569; cursor: pointer;
       font-weight: 700; font-size: 13px; user-select: none;
+      touch-action: manipulation;
     }
     .ticket.pending { background: #78350f; border-color: #f59e0b; color: #fde68a; cursor: not-allowed; }
-    .ticket.taken { background: #7f1d1d; border-color: #ef4444; color: #fecaca; cursor: not-allowed; }
+    .ticket.taken { background: #b91c1c; border-color: #f87171; color: #ffffff; cursor: not-allowed; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12); }
     .ticket.selected { background: #2563eb; border-color: #93c5fd; color: #fff; }
     .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: #cbd5e1; margin-top: 6px; }
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
@@ -399,7 +400,7 @@
 
     function normalizeStatus(status) {
       const s = String(status || "").toLowerCase();
-      if (s === "approved" || s === "verified") return "verified";
+      if (s === "approved" || s === "verified" || s === "locked") return "verified";
       if (s === "pending") return "pending";
       return s;
     }
@@ -606,7 +607,9 @@
     };
 
     async function loadSettings() {
-      let loaded = false;
+      let totalTickets = TOTAL_TICKETS;
+      let ticketPrice = TICKET_PRICE;
+      let prizes = { ...PRIZES };
 
       const { data: lsData, error: lsErr } = await supabase
         .from("lottery_settings")
@@ -615,9 +618,11 @@
         .maybeSingle();
 
       if (!lsErr && lsData) {
-        TOTAL_TICKETS = Math.max(1, Number(lsData.total_tickets) || 100);
-        TICKET_PRICE = Math.max(1, Number(lsData.ticket_price) || 200);
-        loaded = true;
+        totalTickets = Math.max(1, Number(lsData.total_tickets) || totalTickets);
+        ticketPrice = Math.max(1, Number(lsData.ticket_price) || ticketPrice);
+        if (lsData.prize_1 != null && Number.isFinite(Number(lsData.prize_1))) prizes.p1 = Number(lsData.prize_1);
+        if (lsData.prize_2 != null && Number.isFinite(Number(lsData.prize_2))) prizes.p2 = Number(lsData.prize_2);
+        if (lsData.prize_3 != null && Number.isFinite(Number(lsData.prize_3))) prizes.p3 = Number(lsData.prize_3);
       }
 
       const { data: legacyData, error: legacyErr } = await supabase
@@ -627,14 +632,18 @@
         .maybeSingle();
 
       if (!legacyErr && legacyData) {
-        if (!loaded) {
-          TOTAL_TICKETS = Math.max(1, Number(legacyData.total_tickets) || 100);
-          TICKET_PRICE = Math.max(1, Number(legacyData.ticket_price) || 200);
+        if (!lsData) {
+          totalTickets = Math.max(1, Number(legacyData.total_tickets) || totalTickets);
+          ticketPrice = Math.max(1, Number(legacyData.ticket_price) || ticketPrice);
         }
-        PRIZES.p1 = Number(legacyData.prize_1) || 10000;
-        PRIZES.p2 = Number(legacyData.prize_2) || 2000;
-        PRIZES.p3 = Number(legacyData.prize_3) || 500;
+        if (legacyData.prize_1 != null && Number.isFinite(Number(legacyData.prize_1))) prizes.p1 = Number(legacyData.prize_1);
+        if (legacyData.prize_2 != null && Number.isFinite(Number(legacyData.prize_2))) prizes.p2 = Number(legacyData.prize_2);
+        if (legacyData.prize_3 != null && Number.isFinite(Number(legacyData.prize_3))) prizes.p3 = Number(legacyData.prize_3);
       }
+
+      TOTAL_TICKETS = totalTickets;
+      TICKET_PRICE = ticketPrice;
+      PRIZES = prizes;
 
       document.getElementById("prize1Display").textContent = `${PRIZES.p1.toLocaleString()} ብር`;
       document.getElementById("prize2Display").textContent = `${PRIZES.p2.toLocaleString()} ብር`;
@@ -744,10 +753,12 @@
 
         if (b?.status === "verified" || isBlocked) {
           div.classList.add("taken");
-          div.title = "ተይዟል / ተቆልፏል";
+          div.title = isBlocked ? "ተቆልፏል (Admin)" : `ተረጋግጧል / ተይዟል: ${b?.buyer_name || ""}`;
+          div.innerHTML = `${String(i).padStart(2, "0")}<div style="font-size:9px; opacity:0.95; margin-top:1px;">🔒</div>`;
         } else if (b?.status === "pending") {
           div.classList.add("pending");
           div.title = "በማረጋገጥ ላይ";
+          div.innerHTML = `${String(i).padStart(2, "0")}<div style="font-size:9px; opacity:0.95; margin-top:1px;">⏳</div>`;
         } else if (selectedTickets.has(i)) {
           div.classList.add("selected");
         }
@@ -875,23 +886,32 @@
       if (!newTotal || newTotal < 1 || !newPrice || newPrice < 1) {
         return alert("ትክክለኛ የትኬት ብዛት እና የአንድ ትኬት ዋጋ ያስገቡ።");
       }
+      if ([p1, p2, p3].some((v) => Number.isNaN(v) || v < 0)) {
+        return alert("ትክክለኛ የ1ኛ፣ 2ኛ እና 3ኛ እጣ ዋጋ ያስገቡ።");
+      }
+
+      const { error: settingsErr } = await supabase.from("settings").upsert({
+        id: 1,
+        total_tickets: newTotal,
+        ticket_price: newPrice,
+        prize_1: p1,
+        prize_2: p2,
+        prize_3: p3,
+        updated_at: new Date().toISOString()
+      });
+
+      if (settingsErr) {
+        return alert("ቅንብር ማስቀመጥ አልተቻለም: " + settingsErr.message);
+      }
 
       const { error: rpcErr } = await supabase.rpc("update_lottery_settings", {
         p_total_tickets: newTotal,
         p_ticket_price: newPrice
       });
 
-      if (rpcErr) return alert(rpcErr.message);
-
-      await supabase.from("settings").upsert({
-        id: 1,
-        total_tickets: newTotal,
-        ticket_price: newPrice,
-        prize_1: p1 || 10000,
-        prize_2: p2 || 2000,
-        prize_3: p3 || 500,
-        updated_at: new Date().toISOString()
-      }).catch(() => {});
+      if (rpcErr) {
+        console.warn("update_lottery_settings rpc warning:", rpcErr.message);
+      }
 
       await loadSettings();
       alert(`✅ ቅንብሮቹ ተቀምጠዋል! (${newTotal} ትኬት · ${newPrice} ብር/ትኬት)`);
@@ -980,7 +1000,13 @@
       container.innerHTML = adminBookings.map((b) => `<div class="booking-item"> <div><strong>ቁጥር #${String(b.ticket_number).padStart(2, "0")}</strong> — ${escapeHTML(b.buyer_name)} (${escapeHTML(b.buyer_phone)})</div> <div>ባንክ: ${escapeHTML(b.payment_method)} | ደረሰኝ (Tx): <strong>${escapeHTML(b.tx_ref)}</strong></div> <div>ሁኔታ: <span class="badge ${b.status}">${b.status === "verified" ? "ተረጋግጧል (Locked)" : "በመጠባበቅ ላይ"}</span></div> <div class="row-actions"> ${b.status !== "verified" ? `<button type="button" class="btn-primary" style="padding:6px; font-size:12px;" onclick="verifyBooking(${b.id})">✅ አረጋግጥ (Lock)</button>` : ""} <button type="button" class="btn-danger" style="padding:6px; font-size:12px;" onclick="rejectBooking(${b.id})">❌ ሰርዝ / ክፈት</button> </div> </div>`).join("");
     }
 
-    supabase.auth.getSession().then(({ data }) => {
+    async function loadPublicBoard() {
+      subscribeRealtime();
+      await Promise.all([loadSettings(), loadPaymentAccounts(), loadBlockedTickets(), loadBookings()]);
+    }
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      await loadPublicBoard();
       if (data?.session?.user) initializeSession(data.session.user);
       else setLockedState(true);
     });
